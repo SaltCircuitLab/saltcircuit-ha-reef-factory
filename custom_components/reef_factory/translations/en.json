@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Reef Factory",
+        "title": "SaltCircuit – Reef Factory",
         "description": "Which device do you want to add?",
         "menu_options": {
           "flare": "Reef Flare (light)",
@@ -84,11 +84,11 @@
   },
   "issues": {
     "dns_port_busy": {
-      "title": "Reef Factory: DNS entry needed for the ATO",
+      "title": "SaltCircuit – Reef Factory: DNS entry needed for the ATO",
       "description": "Another DNS server already uses port 53 on this server, so the built-in mini DNS does not start. The Dosing Pump ATO only finds Home Assistant if the existing DNS server rewrites api.reeffactory.com to {address}. Add that there and set the ATO's DNS server in your router to this DNS server. In AdGuard Home: Filters → DNS rewrites → Add DNS rewrite, domain api.reeffactory.com, IP address {address}."
     },
     "dns_port_busy_adguard": {
-      "title": "Reef Factory: add a rewrite in AdGuard Home",
+      "title": "SaltCircuit – Reef Factory: add a rewrite in AdGuard Home",
       "description": "AdGuard Home uses port 53 on this server, so the built-in mini DNS does not start. To let the Dosing Pump ATO find Home Assistant: 1. In AdGuard Home: Filters → DNS rewrites → Add DNS rewrite, domain api.reeffactory.com, IP address {address}. 2. In your router (e.g. FRITZ!Box) set the ATO's DNS server to AdGuard Home. Then unplug the ATO briefly."
     }
   }

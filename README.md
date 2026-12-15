@@ -1,6 +1,6 @@
-# Reef Factory für Home Assistant (inoffiziell)
+# SaltCircuit – Reef Factory für Home Assistant (inoffiziell)
 
-Zeigt Geräte von Reef Factory in Home Assistant an. Die Lampe wird nur gelesen, die Dosing Pump ATO kann zusätzlich gesteuert werden (LED, Betriebsart, Wartezeit, manuell dosieren). Inoffiziell und nicht mit Reef Factory verbunden.
+Integration von SaltCircuit: Zeigt Geräte von Reef Factory in Home Assistant an. Die Lampe wird nur gelesen, die Dosing Pump ATO kann zusätzlich gesteuert werden (LED, Betriebsart, Wartezeit, manuell dosieren). Inoffiziell und nicht mit Reef Factory verbunden.
 
 | Gerät | Anbindung | Werte |
 |---|---|---|

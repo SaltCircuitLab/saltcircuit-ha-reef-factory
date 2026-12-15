@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.11.2
+- Name der Integration: „SaltCircuit – Reef Factory (inoffiziell)“ (HACS/Marketplace, Integrationsliste, Dialoge, Reparaturmeldungen, README). Domain `reef_factory`, Entity-IDs und Geräte-Hersteller bleiben unverändert.
+
 ## 0.11.1
 - Dosing Pump ATO: Die Reparaturmeldung bei belegtem Port 53 (z. B. AdGuard Home) hatte keinen Text und hat jetzt eine Anleitung (Deutsch und Englisch). Ist AdGuard Home in Home Assistant eingerichtet, zeigt sie die genauen Schritte (DNS-Umschreibung `api.reeffactory.com`, DNS der ATO im Router auf AdGuard stellen).
 - README: Eigenes Netz mit Mini-Router als empfohlene Lösung hervorgehoben; Einrichtung der DNS-Umleitung neu gegliedert (Mini-DNS, AdGuard Home, eigenes Netz für die ATO mit Mini-Router), Notbetrieb und Schalter „Cloud-Weiterleitung“ beschrieben.
