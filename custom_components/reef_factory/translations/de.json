@@ -81,5 +81,15 @@
     "progress": {
       "ato_search": "Warte auf die ATO (bis zu zwei Minuten) …"
     }
+  },
+  "issues": {
+    "dns_port_busy": {
+      "title": "Reef Factory: DNS-Eintrag für die ATO nötig",
+      "description": "Auf diesem Server belegt schon ein anderer DNS-Server den Port 53, deshalb startet der eingebaute Mini-DNS nicht. Die Dosing Pump ATO findet Home Assistant nur, wenn der vorhandene DNS-Server den Namen api.reeffactory.com auf {address} umschreibt. Trage das dort ein und stelle im Router den DNS-Server der ATO auf diesen DNS-Server. Bei AdGuard Home: Filter → DNS-Umschreibungen → Umschreibung hinzufügen, Domain api.reeffactory.com, IP-Adresse {address}."
+    },
+    "dns_port_busy_adguard": {
+      "title": "Reef Factory: Umschreibung in AdGuard Home eintragen",
+      "description": "AdGuard Home belegt auf diesem Server den Port 53, deshalb startet der eingebaute Mini-DNS nicht. So bekommt die Dosing Pump ATO Home Assistant: 1. In AdGuard Home: Filter → DNS-Umschreibungen → Umschreibung hinzufügen, Domain api.reeffactory.com, IP-Adresse {address}. 2. Im Router (z. B. FRITZ!Box) den DNS-Server der ATO auf AdGuard Home stellen. Danach die ATO kurz vom Strom trennen."
+    }
   }
 }

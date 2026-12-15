@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.11.1
+- Dosing Pump ATO: Die Reparaturmeldung bei belegtem Port 53 (z. B. AdGuard Home) hatte keinen Text und hat jetzt eine Anleitung (Deutsch und Englisch). Ist AdGuard Home in Home Assistant eingerichtet, zeigt sie die genauen Schritte (DNS-Umschreibung `api.reeffactory.com`, DNS der ATO im Router auf AdGuard stellen).
+- README: Einrichtung der DNS-Umleitung neu gegliedert (Mini-DNS, AdGuard Home, eigenes Netz für die ATO mit Mini-Router), Notbetrieb und Schalter „Cloud-Weiterleitung“ beschrieben.
+
 ## 0.11.0
 - Dosing Pump ATO: Neuer Schalter „Cloud-Weiterleitung“ (normal an). Aus: Home Assistant gibt nichts an die Reef-Factory-Cloud weiter und beantwortet die ATO nur selbst (Notbetrieb); die App sieht die ATO dann nicht, Home Assistant steuert sie weiter. Beim Umschalten verbindet sich die ATO neu. Die Einstellung bleibt nach einem Neustart erhalten. Zum Testen des Notbetriebs ohne den Internetzugang zu sperren.
 

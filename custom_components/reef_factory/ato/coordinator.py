@@ -23,6 +23,7 @@ from .relay import AtoRelay, ensure_certificate, server_context
 _LOGGER = logging.getLogger(__name__)
 
 ISSUE_DNS = "dns_port_busy"
+ISSUE_DNS_ADGUARD = "dns_port_busy_adguard"
 STORE_VERSION = 1
 SAVE_DELAY = 120  # Sekunden: gesammelt speichern, damit der Speicher nicht ständig beschrieben wird
 # Werte, die nach einem Neustart sofort wieder angezeigt werden, bis die ATO sich meldet
@@ -43,12 +44,16 @@ async def start_dns(hass: HomeAssistant, owner, report: bool = True) -> None:
         _LOGGER.warning("Mini-DNS nicht gestartet (Port 53: %s): api.reeffactory.com muss dann im vorhandenen "
                         "DNS-Server auf %s zeigen", err, address)
         if report:
+            # Ist AdGuard Home eingerichtet, gibt es die passende Anleitung mit den genauen Schritten
+            key = ISSUE_DNS_ADGUARD if hass.config_entries.async_entries("adguard") else ISSUE_DNS
+            ir.async_delete_issue(hass, DOMAIN, ISSUE_DNS if key == ISSUE_DNS_ADGUARD else ISSUE_DNS_ADGUARD)
             ir.async_create_issue(
-                hass, DOMAIN, ISSUE_DNS, is_fixable=False, severity=ir.IssueSeverity.WARNING,
-                translation_key=ISSUE_DNS, translation_placeholders={"address": address})
+                hass, DOMAIN, key, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                translation_key=key, translation_placeholders={"address": address})
         return
     if report:
         ir.async_delete_issue(hass, DOMAIN, ISSUE_DNS)
+        ir.async_delete_issue(hass, DOMAIN, ISSUE_DNS_ADGUARD)
     owner.dns = helper
     _LOGGER.info("Mini-DNS lauscht auf Port 53 und leitet %s auf %s", helper.name, address)
 
@@ -150,6 +155,7 @@ class AtoCoordinator(DataUpdateCoordinator[dict]):
             self.dns.stop()
             self.dns = None
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_DNS)
+        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_DNS_ADGUARD)
         if self.relay is not None:
             self.relay.stop()
             self.relay = None
