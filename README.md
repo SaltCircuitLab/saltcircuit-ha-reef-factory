@@ -13,6 +13,14 @@ Integration von SaltCircuit: Zeigt Geräte von Reef Factory in Home Assistant an
 3. Installieren, Home Assistant neu starten.
 4. Einstellungen → Geräte & Dienste → Integration hinzufügen → **Reef Factory**.
 
+## Welche Geräte müssen umgeleitet werden?
+| Gerät | DNS-Umleitung nötig? | Wo im Netz? |
+|---|---|---|
+| Dosing Pump ATO | **Ja**: `api.reeffactory.com` muss auf Home Assistant zeigen (siehe unten), sonst sieht Home Assistant sie nicht | Eigenes Netz mit Mini-Router (empfohlen) oder Heimnetz mit DNS-Einstellung nur für die ATO |
+| Reef Flare (Lampe) | **Nein**: Home Assistant verbindet selbst zur Lampe und liest nur lokal | **Im selben Netz wie Home Assistant** (z. B. Heimnetz). Hinter einem Router mit NAT, wie dem Mini-Router, findet Home Assistant sie nicht (alle Werte „nicht verfügbar“) |
+
+Merksatz: Die ATO verbindet sich von sich aus nach außen und braucht deshalb die Umleitung. Zur Lampe verbindet Home Assistant selbst, deshalb muss sie direkt erreichbar sein.
+
 ## Reef Flare
 Beim Hinzufügen gibt es kein Feld für eine IP-Adresse: Die Integration durchsucht dein Heimnetz (das /24-Netz von Home Assistant) nach Geräten, die wie eine Reef Flare antworten, und zeigt die Treffer zur Auswahl an (schon eingerichtete Lampen werden ausgelassen). Findet sie nichts, kannst du die Suche wiederholen oder (nur dann) die Adresse der Lampe selbst eintragen; die Adresse wird geprüft, es muss eine Reef Flare antworten. Gerätename vorgegeben als `Aquarium_Reef_Flare`, änderbar.
 
