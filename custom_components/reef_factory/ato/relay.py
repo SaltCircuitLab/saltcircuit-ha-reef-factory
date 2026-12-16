@@ -577,6 +577,9 @@ class AtoRelay:
                 except asyncio.TimeoutError:
                     _LOGGER.warning("Keine Meldung von %s seit %s s: Verbindung wird beendet", conn.peer, IDLE_SECONDS)
                     return
+                except (asyncio.IncompleteReadError, ConnectionError):
+                    _LOGGER.debug("Notbetrieb: %s hat die Verbindung beendet", conn.peer)  # normales Ende, kein Fehler
+                    return
                 conn.last = time.monotonic()
                 if opcode == 8:
                     return

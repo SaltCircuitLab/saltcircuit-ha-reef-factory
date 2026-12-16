@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.11.3
+- Notbetrieb: Legt die ATO von sich aus auf, ist das ein normales Ende und kein Fehler mehr im Log (vorher stand ein Traceback „Unhandled exception in client_connected_cb“).
+
 ## 0.11.2
 - Name der Integration: „SaltCircuit – Reef Factory (inoffiziell)“ (HACS/Marketplace, Integrationsliste, Dialoge, Reparaturmeldungen, README). Domain `reef_factory`, Entity-IDs und Geräte-Hersteller bleiben unverändert.
 

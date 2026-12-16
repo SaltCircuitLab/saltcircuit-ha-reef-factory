@@ -326,6 +326,15 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.relay.set_cloud_enabled(True)
         self.assertTrue(self.relay.cloud_enabled)
 
+    async def test_device_closing_in_local_mode_is_no_error(self):
+        errors = []
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(lambda _loop, ctx: errors.append(ctx))
+        reader, writer, _ = await self._local_device()
+        writer.close()  # Gerät legt von sich aus auf
+        await asyncio.sleep(0.3)
+        self.assertEqual(errors, [])
+
     async def test_silent_connection_is_dropped(self):
         with patch.object(rl, "IDLE_SECONDS", 0.5):
             reader, writer, _ = await self._local_device()  # Notbetrieb: Gerät schweigt nach dem Handshake
