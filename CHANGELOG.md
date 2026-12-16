@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.11.4
+- Fehlersuche bei Verbindungsabbrüchen: Wird eine durchgereichte Verbindung der ATO beendet, steht im Log eine Zeile mit der Dauer, wer aufgelegt hat (Gerät oder Cloud), dem Fehlertyp und den letzten Frames beider Richtungen (nur Art und Zeit, nie Inhalte oder Zugangsdaten).
+
 ## 0.11.3
 - Notbetrieb: Legt die ATO von sich aus auf, ist das ein normales Ende und kein Fehler mehr im Log (vorher stand ein Traceback „Unhandled exception in client_connected_cb“).
 

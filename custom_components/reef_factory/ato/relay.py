@@ -9,6 +9,7 @@ Dieses Modul benötigt kein Home Assistant und ist einzeln testbar.
 from __future__ import annotations
 
 import asyncio
+import collections
 import base64
 import datetime
 import hashlib
@@ -101,6 +102,12 @@ class _Tap:
             self.broken = True
             _LOGGER.debug("Mitlesen (%s) beendet: %s", self.direction, type(err).__name__)
 
+    def _trail(self, kind: str, detail: str = "") -> None:
+        """Die letzten Frames beider Richtungen merken (nur Art und Zeit, nie Inhalte), für die Fehlersuche."""
+        trail = self.shared.setdefault("trail", collections.deque(maxlen=14))
+        t0 = self.shared.setdefault("t0", time.monotonic())
+        trail.append(f"{time.monotonic() - t0:.0f}s {self.direction} {kind}{' ' + detail if detail else ''}")
+
     def at_boundary(self) -> bool:
         """Kein halber Frame und keine halbe Nachricht im Puffer."""
         return not self.broken and not self.buf and not self.message
@@ -143,6 +150,8 @@ class _Tap:
         if mask:
             payload = bytes(c ^ mask[i & 3] for i, c in enumerate(payload))
         if opcode >= 8:  # Steuerframes (ping, pong, close)
+            self._trail({8: "close", 9: "ping", 10: "pong"}.get(opcode, f"op{opcode}"),
+                        (f"code {int.from_bytes(payload[:2], 'big')}" if opcode == 8 and len(payload) >= 2 else ""))
             return True
         if opcode:
             self.message = bytearray()
@@ -160,6 +169,7 @@ class _Tap:
 
     def _deliver(self, data: bytes) -> None:
         message = split_message(data)
+        self._trail(f"{message[1]}/{message[2]}" if message is not None else "?")
         if message is not None:
             # Debug-Log: Meldungstyp und Inhalt (Zugangs- und WLAN-Daten werden geschwärzt)
             _LOGGER.debug("ATO-Meldung %s %s: %s/%s %s", self.direction, message[0], message[1], message[2],
@@ -529,12 +539,20 @@ class AtoRelay:
                     target.write(data)
                     await target.drain()
 
+            started = time.monotonic()
             tasks = [asyncio.create_task(pipe(reader, up, taps[0], IDLE_SECONDS if decode else None)),
                      asyncio.create_task(pipe(up_reader, writer, taps[1]))]
-            _, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in pending:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            if decode:  # wer hat aufgelegt? (für die Fehlersuche bei Verbindungsabbrüchen)
+                side = "Gerät" if tasks[0] in done else "Cloud"
+                error = tasks[0 if side == "Gerät" else 1].exception()
+                _LOGGER.warning(
+                    "Verbindung von %s nach %.0f s beendet, aufgelegt hat: %s%s. Letzte Frames: %s",
+                    peer, time.monotonic() - started, side, f" ({type(error).__name__})" if error else "",
+                    "; ".join(shared.get("trail", ())) or "keine")
         finally:
             _LOGGER.debug("Verbindung von %s auf Port %s beendet", peer, port)
             if conn is not None and conn.serial and self._live.get(conn.serial) is conn:

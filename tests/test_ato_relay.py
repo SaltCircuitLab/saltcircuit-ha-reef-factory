@@ -258,6 +258,24 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         # die Seriennummer wird für die Suche gemeldet, sonst nichts
         self.assertEqual(set(self.serials), {"RFDA010000000000"})
 
+    async def test_end_of_connection_names_the_side_and_last_frames(self):
+        with self.assertLogs(rl._LOGGER, "WARNING") as logs:
+            reader, writer = await self._device()
+            writer.write(REQUEST)
+            await reader.readexactly(len(RESPONSE + DOWNSTREAM))
+            writer.write(UPSTREAM)
+            await writer.drain()
+            try:
+                await asyncio.wait_for(reader.read(), 5)
+            except ConnectionError:
+                pass
+            await asyncio.sleep(0.3)
+        text = "\n".join(logs.output)
+        self.assertIn("aufgelegt hat: ", text)  # Gerät oder Cloud wird genannt
+        self.assertIn("Letzte Frames:", text)
+        self.assertIn("device dpReport/all", text)  # nur Art und Richtung, keine Inhalte
+        self.assertNotIn("SECRET", text)
+
     async def test_rejected_certificate_does_not_announce_a_connection(self):
         with self.assertRaises(ssl.SSLError):
             await asyncio.open_connection("127.0.0.1", self.port, ssl=ssl.create_default_context(),
