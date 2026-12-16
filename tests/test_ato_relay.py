@@ -276,6 +276,34 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("device dpReport/all", text)  # nur Art und Richtung, keine Inhalte
         self.assertNotIn("SECRET", text)
 
+    async def test_home_assistant_answers_cloud_pings_for_the_device(self):
+        got = {}
+
+        async def cloud(reader, writer):
+            await reader.readexactly(len(REQUEST))
+            writer.write(RESPONSE + ws(b"abc", False, opcode=9))  # Ping der Cloud; das Gerät antwortet nie
+            await writer.drain()
+            head = await asyncio.wait_for(reader.readexactly(2), 5)
+            got["head"] = head
+            got["rest"] = await reader.readexactly((head[1] & 0x7F) + 4)  # Maske + Nutzdaten
+            writer.close()
+
+        server = await asyncio.start_server(cloud, "127.0.0.1", 0, ssl=self.server_ctx)
+        self.relay.upstream_ports = {444: server.sockets[0].getsockname()[1]}
+        try:
+            reader, writer = await self._device()
+            writer.write(REQUEST)
+            await writer.drain()
+            await asyncio.wait_for(reader.read(), 5)
+        except ConnectionError:
+            pass
+        finally:
+            server.close()
+        self.assertEqual(got["head"][0], 0x8A)  # Pong
+        self.assertTrue(got["head"][1] & 0x80)  # maskiert, wie es ein Client senden muss
+        key, data = got["rest"][:4], got["rest"][4:]
+        self.assertEqual(bytes(c ^ key[i & 3] for i, c in enumerate(data)), b"abc")  # gleiche Nutzdaten wie der Ping
+
     async def test_rejected_certificate_does_not_announce_a_connection(self):
         with self.assertRaises(ssl.SSLError):
             await asyncio.open_connection("127.0.0.1", self.port, ssl=ssl.create_default_context(),

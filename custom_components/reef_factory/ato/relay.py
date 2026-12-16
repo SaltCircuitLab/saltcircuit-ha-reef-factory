@@ -73,9 +73,10 @@ class _Tap:
     """Liest eine Richtung einer WebSocket-Verbindung mit."""
 
     def __init__(self, direction: str, shared: dict, on_message: MessageCallback | None,
-                 on_serial: Callable[[str], None] | None = None, on_frame: Callable | None = None) -> None:
+                 on_serial: Callable[[str], None] | None = None, on_frame: Callable | None = None,
+                 on_control: Callable[[int, bytes], None] | None = None) -> None:
         self.direction, self.shared, self.on_message = direction, shared, on_message
-        self.on_serial, self.on_frame = on_serial, on_frame
+        self.on_serial, self.on_frame, self.on_control = on_serial, on_frame, on_control
         self.data_opcode = 2
         self.buf = bytearray()
         self.message = bytearray()
@@ -152,6 +153,8 @@ class _Tap:
         if opcode >= 8:  # Steuerframes (ping, pong, close)
             self._trail({8: "close", 9: "ping", 10: "pong"}.get(opcode, f"op{opcode}"),
                         (f"code {int.from_bytes(payload[:2], 'big')}" if opcode == 8 and len(payload) >= 2 else ""))
+            if self.on_control is not None:
+                self.on_control(opcode, payload)
             return True
         if opcode:
             self.message = bytearray()
@@ -506,9 +509,24 @@ class AtoRelay:
                 if opcode in (1, 2):
                     conn.opcode = opcode
 
+            pongs: list[bytes] = []  # Pongs, die Home Assistant für das Gerät an die Cloud schickt
+
+            def flush_pongs() -> None:
+                # nur zwischen zwei Frames des Geräts, sonst würde ein halber Frame zerstört
+                if pongs and taps[0] is not None and taps[0].at_boundary() and not up.is_closing():
+                    for payload in pongs:
+                        up.write(_ws_frame(10, payload, mask=True))
+                    pongs.clear()
+
+            def cloud_control(opcode: int, payload: bytes) -> None:
+                # Die Cloud legt nach etwa 30 s ohne Pong auf; die ATO antwortet nicht immer rechtzeitig.
+                if opcode == 9 and len(payload) <= 125:
+                    pongs.append(payload)
+                    flush_pongs()
+
             taps = (
                 _Tap("device", shared, lambda *m: None if conn.refused else self.on_message(*m), conn.see),
-                _Tap("cloud", shared, None, on_frame=cloud_frame),
+                _Tap("cloud", shared, None, on_frame=cloud_frame, on_control=cloud_control),
             ) if decode else (None, None)
             if decode:
                 conn.cloud_tap = taps[1]
@@ -537,6 +555,8 @@ class AtoRelay:
                     if tap:
                         tap.feed(data)  # vor dem Weiterreichen: so sieht `send` immer den Stand des Datenstroms
                     target.write(data)
+                    if decode and tap is taps[0]:
+                        flush_pongs()
                     await target.drain()
 
             started = time.monotonic()
@@ -679,13 +699,17 @@ async def _read_frame(reader) -> tuple[int, bool, bytes]:
     return first & 0x0F, bool(first & 0x80), payload
 
 
-def _ws_frame(opcode: int, payload: bytes) -> bytes:
-    """Ein WebSocket-Frame vom Server (nicht maskiert)."""
+def _ws_frame(opcode: int, payload: bytes, mask: bool = False) -> bytes:
+    """Ein WebSocket-Frame; vom Server nicht maskiert, vom Client (Richtung Cloud) maskiert."""
     size = len(payload)
+    flag = 0x80 if mask else 0
     if size < 126:
-        head = bytes([0x80 | opcode, size])
+        head = bytes([0x80 | opcode, flag | size])
     elif size < 1 << 16:
-        head = bytes([0x80 | opcode, 126]) + size.to_bytes(2, "big")
+        head = bytes([0x80 | opcode, flag | 126]) + size.to_bytes(2, "big")
     else:
-        head = bytes([0x80 | opcode, 127]) + size.to_bytes(8, "big")
-    return head + payload
+        head = bytes([0x80 | opcode, flag | 127]) + size.to_bytes(8, "big")
+    if not mask:
+        return head + payload
+    key = os.urandom(4)
+    return head + key + bytes(c ^ key[i & 3] for i, c in enumerate(payload))

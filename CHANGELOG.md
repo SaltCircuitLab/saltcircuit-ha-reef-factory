@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.11.5
+- Behebt die Verbindungsabbrüche der Dosing Pump ATO über die Cloud: Die Cloud schickt der ATO etwa alle 30 s einen Ping und legt auf, wenn kein Pong zurückkommt; die ATO antwortet nicht immer rechtzeitig. Home Assistant beantwortet die Pings der Cloud jetzt selbst (nur zwischen zwei Frames des Geräts). Meldet sich die ATO ganz nicht mehr, wird die Verbindung nach 120 s wie bisher beendet.
+
 ## 0.11.4
 - Fehlersuche bei Verbindungsabbrüchen: Wird eine durchgereichte Verbindung der ATO beendet, steht im Log eine Zeile mit der Dauer, wer aufgelegt hat (Gerät oder Cloud), dem Fehlertyp und den letzten Frames beider Richtungen (nur Art und Zeit, nie Inhalte oder Zugangsdaten).
 
