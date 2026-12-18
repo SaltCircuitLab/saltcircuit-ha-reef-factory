@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.11.6
+- Dosing Pump ATO: Die Pings der Cloud werden nicht mehr an die ATO weitergereicht, Home Assistant beantwortet sie ja seit 0.11.5 selbst. Im Notbetrieb, in dem die ATO keine Pings bekommt, brach die Verbindung viel seltener ab; die ATO scheint Pings der Cloud schlecht zu vertragen. Alles andere wird unverändert durchgereicht.
+
 ## 0.11.5
 - Behebt die Verbindungsabbrüche der Dosing Pump ATO über die Cloud: Die Cloud schickt der ATO etwa alle 30 s einen Ping und legt auf, wenn kein Pong zurückkommt; die ATO antwortet nicht immer rechtzeitig. Home Assistant beantwortet die Pings der Cloud jetzt selbst (nur zwischen zwei Frames des Geräts). Meldet sich die ATO ganz nicht mehr, wird die Verbindung nach 120 s wie bisher beendet.
 

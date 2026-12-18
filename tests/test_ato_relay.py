@@ -277,7 +277,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("SECRET", text)
 
     async def test_home_assistant_answers_cloud_pings_for_the_device(self):
-        got = {}
+        got = {"device": bytearray()}
 
         async def cloud(reader, writer):
             await reader.readexactly(len(REQUEST))
@@ -294,15 +294,34 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             reader, writer = await self._device()
             writer.write(REQUEST)
             await writer.drain()
-            await asyncio.wait_for(reader.read(), 5)
+            while True:
+                chunk = await asyncio.wait_for(reader.read(65536), 5)
+                if not chunk:
+                    break
+                got["device"] += chunk
         except ConnectionError:
             pass
         finally:
             server.close()
+        self.assertEqual(bytes(got["device"]), RESPONSE)  # der Ping der Cloud erreicht das Gerät nicht
         self.assertEqual(got["head"][0], 0x8A)  # Pong
         self.assertTrue(got["head"][1] & 0x80)  # maskiert, wie es ein Client senden muss
         key, data = got["rest"][:4], got["rest"][4:]
         self.assertEqual(bytes(c ^ key[i & 3] for i, c in enumerate(data)), b"abc")  # gleiche Nutzdaten wie der Ping
+
+    def test_ping_filter_drops_only_pings_and_keeps_everything_else(self):
+        stream = RESPONSE + ws(REPORT, False) + ws(b"x", False, opcode=9) + ws(DOSE, False) + ws(b"", False, opcode=9)
+        for step in (1, 3, 7, len(stream)):  # in beliebigen Stücken
+            f = rl._PingFilter()
+            out = b"".join(f.feed(stream[i:i + step]) for i in range(0, len(stream), step))
+            self.assertEqual(out, RESPONSE + ws(REPORT, False) + ws(DOSE, False), step)
+            self.assertEqual(f.dropped, 2)
+
+    def test_ping_filter_passes_unexpected_streams_unchanged(self):
+        error = b"HTTP/1.1 400 Bad Request\r\n\r\n" + ws(b"x", False, opcode=9)
+        f = rl._PingFilter()
+        self.assertEqual(f.feed(error), error)
+        self.assertEqual(f.feed(b"more"), b"more")
 
     async def test_rejected_certificate_does_not_announce_a_connection(self):
         with self.assertRaises(ssl.SSLError):

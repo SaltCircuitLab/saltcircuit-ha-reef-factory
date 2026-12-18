@@ -197,6 +197,62 @@ class _Tap:
             _LOGGER.exception("Auswertung der Meldung %s/%s fehlgeschlagen", message[1], message[2])
 
 
+class _PingFilter:
+    """Nimmt die Pings der Cloud aus dem Datenstrom zum Gerät (Home Assistant beantwortet sie selbst).
+
+    Alles andere wird unverändert und in der alten Reihenfolge weitergegeben. Nur ganze Frames werden
+    geprüft; bei allem Unerwarteten (keine 101-Antwort, zu große Frames) wird der Strom unverändert durchgereicht.
+    """
+
+    def __init__(self) -> None:
+        self.buf = bytearray()
+        self.http_done = False
+        self.broken = False
+        self.dropped = 0
+
+    def feed(self, data: bytes) -> bytes:
+        if self.broken:
+            return data
+        self.buf += data
+        out = bytearray()
+        try:
+            if not self.http_done:
+                end = self.buf.find(b"\r\n\r\n")
+                if end < 0:
+                    if len(self.buf) > 8192:
+                        raise ValueError("no HTTP header")
+                    return b""
+                if b" 101 " not in bytes(self.buf[:end]).split(b"\r\n", 1)[0] + b" ":
+                    raise ValueError("no websocket upgrade")
+                out += self.buf[:end + 4]
+                del self.buf[:end + 4]
+                self.http_done = True
+            while len(self.buf) >= 2:
+                b = self.buf
+                opcode, masked, size, pos = b[0] & 0x0F, b[1] & 0x80, b[1] & 0x7F, 2
+                if size >= 126:
+                    extra = 2 if size == 126 else 8
+                    if len(b) < pos + extra:
+                        break
+                    size, pos = int.from_bytes(b[pos:pos + extra], "big"), pos + extra
+                if masked:
+                    pos += 4
+                if size > LIMIT:
+                    raise ValueError("frame too large")
+                if len(b) < pos + size:
+                    break
+                if opcode == 9:
+                    self.dropped += 1
+                else:
+                    out += b[:pos + size]
+                del b[:pos + size]
+        except ValueError:
+            self.broken = True
+            out += self.buf
+            self.buf.clear()
+        return bytes(out)
+
+
 # --- echte Cloud finden -----------------------------------------------------------
 
 def resolve_public(host: str, server: str, timeout: float = 4.0) -> list[str]:
@@ -541,6 +597,8 @@ class AtoRelay:
 
                 taps[0].on_serial = see
 
+            ping_filter = _PingFilter()
+
             async def pipe(source, target, tap, idle=None) -> None:
                 while True:
                     try:
@@ -554,7 +612,10 @@ class AtoRelay:
                         conn.last = time.monotonic()
                     if tap:
                         tap.feed(data)  # vor dem Weiterreichen: so sieht `send` immer den Stand des Datenstroms
-                    target.write(data)
+                    if decode and tap is taps[1]:
+                        data = ping_filter.feed(data)  # Pings der Cloud beantwortet Home Assistant selbst
+                    if data:
+                        target.write(data)
                     if decode and tap is taps[0]:
                         flush_pongs()
                     await target.drain()
