@@ -35,6 +35,7 @@ RAW_PORTS = (442, 80, 443, 445, 446)  # Klartext bzw. App: nur durchgereicht, ni
 REQUIRED_PORTS = (442, 444)  # ohne diese verlöre ein Gerät seine Cloud-Verbindung
 LIMIT = 1 << 20
 IDLE_SECONDS = 120  # ohne jede Meldung (Geräte melden sich mindestens alle ~20 s) gilt die Verbindung als tot
+CLOUD_IDLE_SECONDS = 90  # die Cloud pingt alle ~30 s; bleibt sie so lange stumm, wird neu verbunden
 LIVE_SECONDS = 60  # so lange gehört eine Seriennummer der bestehenden Verbindung
 RETRY_CLOUD_SECONDS = 120  # im Notbetrieb: so oft wird geprüft, ob die Cloud wieder da ist
 CLOUD_BUDGET_SECONDS = 4  # so lange darf der Verbindungsaufbau zur Cloud insgesamt dauern (das Gerät wartet nicht lange)
@@ -198,7 +199,7 @@ class _Tap:
 
 
 class _PingFilter:
-    """Nimmt die Pings der Cloud aus dem Datenstrom zum Gerät (Home Assistant beantwortet sie selbst).
+    """Nimmt Pings und Pongs der Cloud aus dem Datenstrom zum Gerät (Home Assistant antwortet beiden Seiten selbst).
 
     Alles andere wird unverändert und in der alten Reihenfolge weitergegeben. Nur ganze Frames werden
     geprüft; bei allem Unerwarteten (keine 101-Antwort, zu große Frames) wird der Strom unverändert durchgereicht.
@@ -209,6 +210,10 @@ class _PingFilter:
         self.http_done = False
         self.broken = False
         self.dropped = 0
+
+    def can_insert(self) -> bool:
+        """Es werden nur ganze Frames ausgegeben: nach der 101-Antwort passt ein eigener Frame immer dazwischen."""
+        return self.http_done and not self.broken
 
     def feed(self, data: bytes) -> bytes:
         if self.broken:
@@ -241,7 +246,7 @@ class _PingFilter:
                     raise ValueError("frame too large")
                 if len(b) < pos + size:
                     break
-                if opcode == 9:
+                if opcode in (9, 10):
                     self.dropped += 1
                 else:
                     out += b[:pos + size]
@@ -574,14 +579,29 @@ class AtoRelay:
                         up.write(_ws_frame(10, payload, mask=True))
                     pongs.clear()
 
+            ping_filter = _PingFilter()
+            waiting: list[float] = []  # seit wann ein Ping des Geräts bei der Cloud offen ist
+            slowest = [0.0]
+
+            def device_control(opcode: int, payload: bytes) -> None:
+                # Die ATO legt nach 2 bis 3 s ohne Pong auf, die Cloud antwortet aber nicht immer so schnell.
+                if opcode == 9:
+                    if not waiting:
+                        waiting.append(time.monotonic())
+                    if len(payload) <= 125 and ping_filter.can_insert() and not writer.is_closing():
+                        writer.write(_ws_frame(10, payload))
+
             def cloud_control(opcode: int, payload: bytes) -> None:
+                if opcode == 10 and waiting:
+                    slowest[0] = max(slowest[0], time.monotonic() - waiting.pop())
                 # Die Cloud legt nach etwa 30 s ohne Pong auf; die ATO antwortet nicht immer rechtzeitig.
                 if opcode == 9 and len(payload) <= 125:
                     pongs.append(payload)
                     flush_pongs()
 
             taps = (
-                _Tap("device", shared, lambda *m: None if conn.refused else self.on_message(*m), conn.see),
+                _Tap("device", shared, lambda *m: None if conn.refused else self.on_message(*m), conn.see,
+                     on_control=device_control),
                 _Tap("cloud", shared, None, on_frame=cloud_frame, on_control=cloud_control),
             ) if decode else (None, None)
             if decode:
@@ -597,14 +617,13 @@ class AtoRelay:
 
                 taps[0].on_serial = see
 
-            ping_filter = _PingFilter()
-
             async def pipe(source, target, tap, idle=None) -> None:
                 while True:
                     try:
                         data = await (asyncio.wait_for(source.read(65536), idle) if idle else source.read(65536))
                     except asyncio.TimeoutError:
-                        _LOGGER.warning("Keine Meldung von %s seit %s s: Verbindung wird beendet", peer, idle)
+                        _LOGGER.warning("Keine Meldung von %s seit %s s: Verbindung wird beendet",
+                                        peer if source is reader else "der Cloud", idle)
                         return
                     if not data:
                         return
@@ -613,7 +632,7 @@ class AtoRelay:
                     if tap:
                         tap.feed(data)  # vor dem Weiterreichen: so sieht `send` immer den Stand des Datenstroms
                     if decode and tap is taps[1]:
-                        data = ping_filter.feed(data)  # Pings der Cloud beantwortet Home Assistant selbst
+                        data = ping_filter.feed(data)  # Pings und Pongs der Cloud bleiben hier
                     if data:
                         target.write(data)
                     if decode and tap is taps[0]:
@@ -622,7 +641,7 @@ class AtoRelay:
 
             started = time.monotonic()
             tasks = [asyncio.create_task(pipe(reader, up, taps[0], IDLE_SECONDS if decode else None)),
-                     asyncio.create_task(pipe(up_reader, writer, taps[1]))]
+                     asyncio.create_task(pipe(up_reader, writer, taps[1], CLOUD_IDLE_SECONDS if decode else None))]
             done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in pending:
                 task.cancel()
@@ -631,8 +650,10 @@ class AtoRelay:
                 side = "Gerät" if tasks[0] in done else "Cloud"
                 error = tasks[0 if side == "Gerät" else 1].exception()
                 _LOGGER.warning(
-                    "Verbindung von %s nach %.0f s beendet, aufgelegt hat: %s%s. Letzte Frames: %s",
+                    "Verbindung von %s nach %.0f s beendet, aufgelegt hat: %s%s. "
+                    "Langsamste Antwort der Cloud: %.1f s%s. Letzte Frames: %s",
                     peer, time.monotonic() - started, side, f" ({type(error).__name__})" if error else "",
+                    slowest[0], f", offen seit {time.monotonic() - waiting[0]:.1f} s" if waiting else "",
                     "; ".join(shared.get("trail", ())) or "keine")
         finally:
             _LOGGER.debug("Verbindung von %s auf Port %s beendet", peer, port)

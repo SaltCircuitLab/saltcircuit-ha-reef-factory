@@ -309,8 +309,69 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         key, data = got["rest"][:4], got["rest"][4:]
         self.assertEqual(bytes(c ^ key[i & 3] for i, c in enumerate(data)), b"abc")  # gleiche Nutzdaten wie der Ping
 
+    async def test_home_assistant_answers_device_pings_when_the_cloud_does_not(self):
+        got = {"cloud": bytearray()}
+        ping, pong = ws(b"dev", True, opcode=9), ws(b"dev", False, opcode=10)
+        done = asyncio.Event()
+
+        async def cloud(reader, writer):
+            await reader.readexactly(len(REQUEST))
+            writer.write(RESPONSE)
+            await writer.drain()
+            got["cloud"] += await asyncio.wait_for(reader.readexactly(len(ping)), 5)
+            await asyncio.wait_for(done.wait(), 5)  # so lange antwortet die Cloud nicht
+            report = ws(REPORT, False)
+            writer.write(pong + report[:9])  # verspäteter Pong, dann ein halber Frame
+            await writer.drain()
+            got["cloud"] += await asyncio.wait_for(reader.readexactly(len(ping)), 5)
+            writer.write(report[9:])
+            await writer.drain()
+            await reader.read()
+            writer.close()
+
+        server = await asyncio.start_server(cloud, "127.0.0.1", 0, ssl=self.server_ctx)
+        self.relay.upstream_ports = {444: server.sockets[0].getsockname()[1]}
+        try:
+            reader, writer = await self._device()
+            writer.write(REQUEST)
+            await asyncio.wait_for(reader.readexactly(len(RESPONSE)), 5)
+            writer.write(ping)
+            self.assertEqual(await asyncio.wait_for(reader.readexactly(len(pong)), 5), pong)  # sofort von HA
+            done.set()
+            await asyncio.sleep(0.2)
+            writer.write(ping)
+            # der Pong zerschneidet den halben Frame nicht, der verspätete Pong der Cloud kommt nicht an
+            rest = pong + ws(REPORT, False)
+            self.assertEqual(await asyncio.wait_for(reader.readexactly(len(rest)), 5), rest)
+            writer.close()
+        finally:
+            server.close()
+        self.assertEqual(bytes(got["cloud"]), ping + ping)  # die Cloud sieht die Pings weiterhin
+
+    async def test_silent_cloud_ends_the_connection(self):
+        async def cloud(reader, writer):
+            await reader.readexactly(len(REQUEST))
+            writer.write(RESPONSE)
+            await writer.drain()
+            await reader.read()
+            writer.close()
+
+        server = await asyncio.start_server(cloud, "127.0.0.1", 0, ssl=self.server_ctx)
+        self.relay.upstream_ports = {444: server.sockets[0].getsockname()[1]}
+        try:
+            with patch.object(rl, "CLOUD_IDLE_SECONDS", 0.3):
+                reader, writer = await self._device()
+                writer.write(REQUEST)
+                await asyncio.wait_for(reader.readexactly(len(RESPONSE)), 5)
+                try:
+                    self.assertEqual(await asyncio.wait_for(reader.read(), 5), b"")
+                except ConnectionError:
+                    pass
+        finally:
+            server.close()
+
     def test_ping_filter_drops_only_pings_and_keeps_everything_else(self):
-        stream = RESPONSE + ws(REPORT, False) + ws(b"x", False, opcode=9) + ws(DOSE, False) + ws(b"", False, opcode=9)
+        stream = RESPONSE + ws(REPORT, False) + ws(b"x", False, opcode=9) + ws(DOSE, False) + ws(b"", False, opcode=10)
         for step in (1, 3, 7, len(stream)):  # in beliebigen Stücken
             f = rl._PingFilter()
             out = b"".join(f.feed(stream[i:i + step]) for i in range(0, len(stream), step))
