@@ -9,7 +9,7 @@ Integration von SaltCircuit: Zeigt Geräte von Reef Factory in Home Assistant an
 
 ## Installation (HACS / Marketplace)
 1. Einstellungen → Marketplace (bzw. HACS) → Menü → **Benutzerdefiniertes Repository / Add from link**.
-2. `https://github.com/SyfKoJin/saltcircuit-ha-reef-factory`, Typ **Integration**.
+2. `https://github.com/SaltCircuitLab/saltcircuit-ha-reef-factory`, Typ **Integration**.
 3. Installieren, Home Assistant neu starten.
 4. Einstellungen → Geräte & Dienste → Integration hinzufügen → **Reef Factory**.
 
