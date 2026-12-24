@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.11.8
+- GitHub-Konto umbenannt von SyfKoJin in SaltCircuitLab. Links, README und Lizenz zeigen auf die neue Adresse.
+- Keine Änderung an der Funktion.
+
 ## 0.11.7
 - Dosing Pump ATO: Home Assistant beantwortet die Pings der ATO jetzt sofort selbst (wie im Notbetrieb). Die ATO legt nach 2 bis 3 s ohne Antwort auf; bleibt die Cloud kurz stumm, führte das bisher zum Abbruch. Die Pings gehen weiterhin auch an die Cloud.
 - Meldet sich die Cloud 90 s lang gar nicht, wird die Verbindung neu aufgebaut.
